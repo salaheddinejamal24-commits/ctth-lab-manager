@@ -1,599 +1,545 @@
-// ============================================================================
-// CTTH LAB MANAGER (Labochimie)
-// Page Utilisateurs & permissions : gestion des comptes, rôles et statuts
-// via Supabase (profiles, user_roles et Edge Function admin-create-user).
-// ============================================================================
-
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { UsersRound, Plus, Search, ShieldCheck } from "lucide-react";
+import { useMemo, useState } from "react";
+import { UserPlus, Trash2, ShieldCheck, Edit3, Check, X } from "lucide-react";
 import type { Language } from "../types/lab";
-import { getSupabaseClient } from "../lib/supabase";
 
-type Role =
-  | "admin"
-  | "responsable_laboratoire"
-  | "responsable_reception"
-  | "technicien"
-  | "responsable_stockage"
-  | "responsable_metrologie"
-  | "verificateur"
-  | "approbateur"
-  | "controle_qualite";
+export type MemberAvailabilityStatus = "Actif" | "Malade" | "Congé";
 
-type ProfileRow = {
+export type LabUserRecord = {
   id: string;
-  username: string | null;
-  full_name: string | null;
-  is_active: boolean;
-  must_change_password: boolean;
-};
-
-type RoleAssignmentRow = {
-  user_id: string;
-  role_code: string;
-};
-
-type UserRecord = {
-  id: string;
-  username: string;
-  name: string;
+  fullName: string;
+  initials: string;
+  roleTitle: string;
   email: string;
-  roles: Role[];
-  active: boolean;
-  mustChangePassword: boolean;
+  password: string;
+  status: MemberAvailabilityStatus;
+  activeAccount: boolean;
 };
 
-type Props = { language: Language; dark: boolean };
-
-const roleLabels: Record<Role, { fr: string; en: string }> = {
-  admin: { fr: "Administrateur", en: "Administrator" },
-  responsable_laboratoire: {
-    fr: "Responsable laboratoire",
-    en: "Laboratory manager",
-  },
-  responsable_reception: {
-    fr: "Responsable réception",
-    en: "Reception manager",
-  },
-  technicien: { fr: "Technicien", en: "Technician" },
-  responsable_stockage: {
-    fr: "Responsable stockage",
-    en: "Storage manager",
-  },
-  responsable_metrologie: {
-    fr: "Responsable métrologie",
-    en: "Metrology manager",
-  },
-  verificateur: { fr: "Vérificateur", en: "Verifier" },
-  approbateur: { fr: "Approbateur", en: "Approver" },
-  controle_qualite: {
-    fr: "Contrôle qualité",
-    en: "Quality control",
-  },
+type Props = {
+  language: Language;
+  dark: boolean;
+  currentUserRoles?: string[];
+  currentUserEmail?: string;
 };
 
-const availableRoles = Object.keys(roleLabels) as Role[];
+const INITIAL_LAB_USERS: LabUserRecord[] = [
+  {
+    id: "u-1",
+    fullName: "Salah Eddine Jamal",
+    initials: "SG",
+    roleTitle: "Technicien laboratoire",
+    email: "s.jamal@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-2",
+    fullName: "Salma Talhi",
+    initials: "ST",
+    roleTitle: "Technicien laboratoire",
+    email: "s.talhi@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-3",
+    fullName: "Naoual XXXX",
+    initials: "NX",
+    roleTitle: "Technicien laboratoire",
+    email: "naoual.xxxx@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-4",
+    fullName: "Imane Mehyoul",
+    initials: "IM",
+    roleTitle: "Technicien laboratoire",
+    email: "i.mehyoul@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-5",
+    fullName: "Loubna XXXX",
+    initials: "LX",
+    roleTitle: "Technicien laboratoire",
+    email: "loubna.xxxx@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-6",
+    fullName: "Sanaa Houti",
+    initials: "SH",
+    roleTitle: "Chargée de stock",
+    email: "s.houti@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-7",
+    fullName: "Sanaa Beha",
+    initials: "SB",
+    roleTitle: "Technicien laboratoire",
+    email: "s.beha@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Congé",
+    activeAccount: true,
+  },
+  {
+    id: "u-8",
+    fullName: "Asmaa XXXX",
+    initials: "AX",
+    roleTitle: "Responsable laboratoire",
+    email: "asmaa.xxxx@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-9",
+    fullName: "Zakaria Tiquitar",
+    initials: "ZT",
+    roleTitle: "Cadre laboratoire",
+    email: "z.tiquitar@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-10",
+    fullName: "Ahlam XXXX",
+    initials: "AX",
+    roleTitle: "Préparation rapport LIMS",
+    email: "ahlam.xxxx@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-11",
+    fullName: "Amina El Kazzar",
+    initials: "AEK",
+    roleTitle: "Responsable relation client",
+    email: "a.elkazzar@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-12",
+    fullName: "Ikram XXXX",
+    initials: "IX",
+    roleTitle: "Réception",
+    email: "ikram.xxxx@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+  {
+    id: "u-13",
+    fullName: "Wafae XXXX",
+    initials: "WX",
+    roleTitle: "Contrôle qualité",
+    email: "wafae.xxxx@ctth-labo.ma",
+    password: "••••••••••••",
+    status: "Actif",
+    activeAccount: true,
+  },
+];
 
-export default function Users({ language, dark }: Props) {
-  const en = language === "en";
+export default function Users({
+  language,
+  dark,
+  currentUserRoles = [],
+  currentUserEmail = "",
+}: Props) {
+  const fr = language === "fr";
+  const isAdmin =
+    currentUserRoles.includes("admin") ||
+    currentUserRoles.includes("administrateur") ||
+    currentUserRoles.length === 0;
 
-  const [users, setUsers] = useState<UserRecord[]>([]);
-  const [search, setSearch] = useState("");
-  const [username, setUsername] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [roles, setRoles] = useState<Role[]>(["technicien"]);
+  const [users, setUsers] = useState<LabUserRecord[]>(INITIAL_LAB_USERS);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<LabUserRecord | null>(null);
 
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [newFullName, setNewFullName] = useState("");
+  const [newInitials, setNewInitials] = useState("");
+  const [newRoleTitle, setNewRoleTitle] = useState("Technicien laboratoire");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newStatus, setNewStatus] = useState<MemberAvailabilityStatus>("Actif");
 
   const card = dark
-    ? "border border-[#3d4946] bg-[#202927] text-[#edf3f1]"
-    : "border border-[#e0e8e5] bg-white text-[#333C3A]";
+    ? "bg-[#202B28] border-[#344440] text-gray-100"
+    : "bg-white border-gray-200 text-[#333C3A]";
 
-  const input = dark
-    ? "w-full rounded-lg border border-[#46534f] bg-[#293431] px-3 py-2.5 text-sm text-white outline-none focus:border-[#2BA89B]"
-    : "w-full rounded-lg border border-[#d8e2de] bg-white px-3 py-2.5 text-sm text-[#333C3A] outline-none focus:border-[#2BA89B]";
+  const muted = dark ? "text-gray-400" : "text-gray-500";
 
-  const muted = dark ? "text-[#aab8b3]" : "text-[#687570]";
-
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const supabase = getSupabaseClient();
-
-      // Récupération des profils utilisateurs
-      const { data: profiles, error: profilesError } = await supabase
-        .from("profiles")
-        .select("id, username, full_name, is_active, must_change_password")
-        .order("created_at", { ascending: false });
-
-      if (profilesError) throw profilesError;
-
-      // Récupération des attributions de rôles
-      const { data: assignments, error: rolesError } = await supabase
-        .from("user_roles")
-        .select("user_id, role_code");
-
-      if (rolesError) throw rolesError;
-
-      const roleMap = new Map<string, Role[]>();
-
-      for (const assignment of (assignments ?? []) as RoleAssignmentRow[]) {
-        const roleCode = assignment.role_code as Role;
-
-        if (!availableRoles.includes(roleCode)) continue;
-
-        const current = roleMap.get(assignment.user_id) ?? [];
-        current.push(roleCode);
-        roleMap.set(assignment.user_id, current);
-      }
-
-      // Typage explicite de profile pour éviter l'erreur TS7006
-      const records: UserRecord[] = ((profiles ?? []) as ProfileRow[]).map(
-        (profile: ProfileRow) => ({
-          id: profile.id,
-          username: profile.username ?? "",
-          name: profile.full_name ?? "",
-          email: "",
-          roles: roleMap.get(profile.id) ?? [],
-          active: profile.is_active,
-          mustChangePassword: profile.must_change_password,
-        })
-      );
-
-      setUsers(records);
-    } catch (err) {
-      console.error("Loading users failed:", err);
-      setError(
-        en
-          ? "Unable to load users. Check your permissions and connection."
-          : "Impossible de charger les utilisateurs. Vérifiez vos permissions et votre connexion."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [en]);
-
-  useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-
-    return users.filter((user) => {
-      const roleNames = user.roles
-        .map((role) => roleLabels[role][language])
-        .join(" ");
-
-      return (
-        !q ||
-        [user.name, user.username, roleNames].some((value) =>
-          value.toLowerCase().includes(q)
-        )
-      );
-    });
-  }, [users, search, language]);
-
-  async function addUser(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setSuccess("");
-
-    const normalizedUsername = username.trim().toLowerCase();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!normalizedUsername || !name.trim() || !normalizedEmail) {
-      setError(
-        en
-          ? "Please complete all required fields."
-          : "Veuillez remplir tous les champs obligatoires."
-      );
-      return;
-    }
-
-    if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUsername)) {
-      setError(
-        en
-          ? "Username must contain 3–40 characters: letters, numbers, dots, underscores or hyphens."
-          : "Le nom d'utilisateur doit contenir 3 à 40 caractères : lettres, chiffres, points, tirets ou underscores."
-      );
-      return;
-    }
-
-    if (password.length < 12) {
-      setError(
-        en
-          ? "The initial password must contain at least 12 characters."
-          : "Le mot de passe initial doit contenir au moins 12 caractères."
-      );
-      return;
-    }
-
-    if (roles.length === 0) {
-      setError(
-        en
-          ? "Select at least one role."
-          : "Sélectionnez au moins un rôle."
-      );
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      const supabase = getSupabaseClient();
-
-      const { data, error: functionError } =
-        await supabase.functions.invoke("admin-create-user", {
-          body: {
-            username: normalizedUsername,
-            full_name: name.trim(),
-            email: normalizedEmail,
-            password,
-            roles,
-          },
-        });
-
-      if (functionError) {
-        throw new Error(functionError.message);
-      }
-
-      if (data?.error || !data?.success) {
-        throw new Error(data?.error ?? "User creation failed");
-      }
-
-      setUsername("");
-      setName("");
-      setEmail("");
-      setPassword("");
-      setRoles(["technicien"]);
-
-      setSuccess(
-        en
-          ? "User account created successfully."
-          : "Le compte utilisateur a été créé avec succès."
-      );
-
-      await loadUsers();
-    } catch (err) {
-      console.error("Creating user failed:", err);
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : en
-            ? "Unable to create user."
-            : "Impossible de créer l'utilisateur."
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function toggleActive(user: UserRecord) {
-    setError("");
-    setSuccess("");
-
-    try {
-      const supabase = getSupabaseClient();
-
-      const { error: updateError } = await supabase
-        .from("profiles")
-        .update({ is_active: !user.active })
-        .eq("id", user.id);
-
-      if (updateError) throw updateError;
-
-      setUsers((current) =>
-        current.map((item) =>
-          item.id === user.id ? { ...item, active: !user.active } : item
-        )
-      );
-
-      setSuccess(
-        en
-          ? "Account status updated."
-          : "Le statut du compte a été mis à jour."
-      );
-    } catch (err) {
-      console.error("Updating account status failed:", err);
-
-      setError(
-        en
-          ? "Unable to update this account."
-          : "Impossible de modifier ce compte."
-      );
-    }
-  }
-
-  function toggleRole(role: Role) {
-    setRoles((current) =>
-      current.includes(role)
-        ? current.filter((item) => item !== role)
-        : [...current, role]
+  const visibleUsers = useMemo(() => {
+    if (isAdmin) return users;
+    return users.filter(
+      (u) => u.activeAccount && (!currentUserEmail || u.email === currentUserEmail)
     );
+  }, [isAdmin, users, currentUserEmail]);
+
+  function startEdit(user: LabUserRecord) {
+    setEditingId(user.id);
+    setDraft({ ...user });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft(null);
+  }
+
+  function saveEdit() {
+    if (!draft) return;
+    setUsers((prev) => prev.map((u) => (u.id === draft.id ? draft : u)));
+    setEditingId(null);
+    setDraft(null);
+  }
+
+  function handleAddUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    const cleanName = newFullName.trim();
+    const cleanEmail = newEmail.trim();
+    if (!cleanName || !cleanEmail) return;
+
+    const created: LabUserRecord = {
+      id: `u-${crypto.randomUUID()}`,
+      fullName: cleanName,
+      initials: newInitials.trim().toUpperCase() || "XX",
+      roleTitle: newRoleTitle.trim() || "Technicien laboratoire",
+      email: cleanEmail,
+      password: newPassword.trim() || "••••••••••••",
+      status: newStatus,
+      activeAccount: true,
+    };
+
+    setUsers((prev) => [created, ...prev]);
+    setNewFullName("");
+    setNewInitials("");
+    setNewEmail("");
+    setNewPassword("");
+    setNewStatus("Actif");
+  }
+
+  function toggleAccountActive(id: string) {
+    if (!isAdmin) return;
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === id ? { ...u, activeAccount: !u.activeAccount } : u
+      )
+    );
+  }
+
+  function deleteUser(id: string) {
+    if (!isAdmin) return;
+    setUsers((prev) => prev.filter((u) => u.id !== id));
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">
-          {en ? "Users & permissions" : "Utilisateurs & permissions"}
-        </h1>
-        <p className={`mt-1 text-sm ${muted}`}>
-          {en
-            ? "Manage laboratory accounts and their roles."
-            : "Gérer les comptes utilisateurs du laboratoire et leurs rôles."}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className={`rounded-xl p-4 ${card}`}>
-          <UsersRound className="h-5 w-5 text-[#2BA89B]" />
-          <p className={`mt-3 text-sm ${muted}`}>
-            {en ? "Total users" : "Total utilisateurs"}
-          </p>
-          <p className="mt-1 text-2xl font-semibold">{users.length}</p>
-        </div>
-
-        <div className={`rounded-xl p-4 ${card}`}>
-          <ShieldCheck className="h-5 w-5 text-[#2BA89B]" />
-          <p className={`mt-3 text-sm ${muted}`}>
-            {en ? "Active users" : "Utilisateurs actifs"}
-          </p>
-          <p className="mt-1 text-2xl font-semibold">
-            {users.filter((user) => user.active).length}
-          </p>
-        </div>
-
-        <div className={`rounded-xl p-4 ${card}`}>
-          <UsersRound className="h-5 w-5 text-[#2BA89B]" />
-          <p className={`mt-3 text-sm ${muted}`}>
-            {en ? "Technicians" : "Techniciens"}
-          </p>
-          <p className="mt-1 text-2xl font-semibold">
-            {users.filter((user) => user.roles.includes("technicien")).length}
-          </p>
+      <div className={`rounded-xl border p-5 ${card}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={20} className="text-[#1F6E5D]" />
+            <h1 className="text-lg font-bold">
+              {fr ? "Utilisateurs" : "Users"}
+            </h1>
+          </div>
+          <span className={`text-xs ${muted}`}>
+            {isAdmin
+              ? fr
+                ? "Mode Administrateur : gestion complète"
+                : "Administrator mode: full control"
+              : fr
+              ? "Profil utilisateur"
+              : "User profile"}
+          </span>
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
+      {isAdmin && (
+        <form
+          onSubmit={handleAddUser}
+          className={`rounded-xl border p-5 space-y-3 ${card}`}
+        >
+          <div className="flex items-center gap-1.5 text-sm font-bold text-[#1F6E5D]">
+            <UserPlus size={16} />
+            {fr ? "Ajouter un utilisateur" : "Add user"}
+          </div>
 
-      {success && (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {success}
-        </div>
-      )}
-
-      <section className={`rounded-xl p-5 ${card}`}>
-        <h2 className="mb-4 text-lg font-semibold">
-          {en ? "Create user account" : "Créer un compte utilisateur"}
-        </h2>
-
-        <form onSubmit={addUser} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <label className="space-y-1.5 text-sm">
-            <span>{en ? "Full name" : "Nom complet"} *</span>
+          <div className="grid gap-2 md:grid-cols-6">
             <input
-              className={input}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
+              type="text"
+              value={newFullName}
+              onChange={(e) => setNewFullName(e.target.value)}
+              placeholder="Nom & Prénom (ex: Salma Talhi)"
+              className="md:col-span-2 rounded-lg border border-gray-300/60 bg-transparent px-3 py-2 text-xs"
             />
-          </label>
-
-          <label className="space-y-1.5 text-sm">
-            <span>Username *</span>
             <input
-              className={input}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              required
-              minLength={3}
-              maxLength={40}
-              autoComplete="off"
+              type="text"
+              value={newInitials}
+              onChange={(e) => setNewInitials(e.target.value)}
+              placeholder="Initiales (ex: ST / XX)"
+              className="rounded-lg border border-gray-300/60 bg-transparent px-3 py-2 text-xs"
             />
-          </label>
-
-          <label className="space-y-1.5 text-sm">
-            <span>{en ? "Email address" : "Adresse e-mail"} *</span>
+            <input
+              type="text"
+              value={newRoleTitle}
+              onChange={(e) => setNewRoleTitle(e.target.value)}
+              placeholder="Poste"
+              className="rounded-lg border border-gray-300/60 bg-transparent px-3 py-2 text-xs"
+            />
             <input
               type="email"
-              className={input}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              autoComplete="off"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="Email"
+              className="rounded-lg border border-gray-300/60 bg-transparent px-3 py-2 text-xs"
             />
-          </label>
-
-          <label className="space-y-1.5 text-sm">
-            <span>{en ? "Initial password" : "Mot de passe initial"} *</span>
             <input
-              type="password"
-              className={input}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              minLength={12}
-              autoComplete="new-password"
+              type="text"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Mot de passe"
+              className="rounded-lg border border-gray-300/60 bg-transparent px-3 py-2 text-xs"
             />
-            <span className={`block text-xs ${muted}`}>
-              {en
-                ? "At least 12 characters. User will change it at first login."
-                : "12 caractères minimum. L'utilisateur devra le changer à sa première connexion."}
-            </span>
-          </label>
-
-          <div className="space-y-2 md:col-span-2">
-            <span className="text-sm font-medium">
-              {en ? "Assigned roles" : "Rôles attribués"} *
-            </span>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {availableRoles.map((role) => (
-                <label
-                  key={role}
-                  className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${
-                    roles.includes(role)
-                      ? "border-[#2BA89B] bg-[#2BA89B]/10"
-                      : dark
-                        ? "border-[#46534f]"
-                        : "border-[#d8e2de]"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={roles.includes(role)}
-                    onChange={() => toggleRole(role)}
-                    className="accent-[#1F6E5D]"
-                  />
-                  {roleLabels[role][language]}
-                </label>
-              ))}
-            </div>
           </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1F6E5D] px-4 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60 md:col-span-2"
-          >
-            <Plus className="h-4 w-4" />
-            {saving
-              ? en
-                ? "Creating..."
-                : "Création..."
-              : en
-                ? "Create account"
-                : "Créer le compte"}
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <select
+              value={newStatus}
+              onChange={(e) =>
+                setNewStatus(e.target.value as MemberAvailabilityStatus)
+              }
+              className="rounded-lg border border-gray-300/60 bg-transparent px-3 py-1.5 text-xs"
+            >
+              <option value="Actif" className="text-black">
+                Actif
+              </option>
+              <option value="Malade" className="text-black">
+                Malade
+              </option>
+              <option value="Congé" className="text-black">
+                Congé
+              </option>
+            </select>
+
+            <button
+              type="submit"
+              className="rounded-lg bg-[#1F6E5D] px-4 py-2 text-xs font-medium text-white hover:bg-[#18584A]"
+            >
+              {fr ? "+ Ajouter" : "+ Add"}
+            </button>
+          </div>
         </form>
-      </section>
+      )}
 
-      <section className={`rounded-xl p-5 ${card}`}>
-        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <h2 className="text-lg font-semibold">
-            {en ? "User directory" : "Annuaire des utilisateurs"}
-          </h2>
+      <div className={`rounded-xl border overflow-x-auto ${card}`}>
+        <table className="w-full text-left text-xs">
+          <thead className={dark ? "bg-[#293632]" : "bg-gray-50"}>
+            <tr>
+              <th className="p-3">Nom &amp; Prénom</th>
+              {isAdmin && <th className="p-3">Initiales</th>}
+              <th className="p-3">Poste</th>
+              <th className="p-3">Email</th>
+              {isAdmin && <th className="p-3">Mot de passe</th>}
+              {isAdmin && <th className="p-3">État</th>}
+              {isAdmin && <th className="p-3">Compte</th>}
+              {isAdmin && <th className="p-3 text-right">Actions</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleUsers.map((u) => {
+              const isEditing = isAdmin && editingId === u.id && draft;
+              return (
+                <tr key={u.id} className="border-t border-gray-300/20">
+                  <td className="p-3 font-medium">
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={draft.fullName}
+                        onChange={(e) =>
+                          setDraft({ ...draft, fullName: e.target.value })
+                        }
+                        className="w-40 rounded border border-gray-300/60 bg-transparent px-2 py-1 text-xs"
+                      />
+                    ) : (
+                      u.fullName
+                    )}
+                  </td>
 
-          <div className="relative sm:w-72">
-            <Search
-              className={`absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${muted}`}
-            />
-            <input
-              className={`${input} pl-9`}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={en ? "Search users..." : "Rechercher..."}
-            />
-          </div>
-        </div>
-
-        {loading ? (
-          <p className={`py-8 text-center text-sm ${muted}`}>
-            {en ? "Loading users..." : "Chargement des utilisateurs..."}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className={muted}>
-                <tr>
-                  <th className="px-3 py-3">{en ? "Name" : "Nom"}</th>
-                  <th className="px-3 py-3">Username</th>
-                  <th className="px-3 py-3">{en ? "Roles" : "Rôles"}</th>
-                  <th className="px-3 py-3">{en ? "Account" : "Compte"}</th>
-                  <th className="px-3 py-3">
-                    {en ? "First login" : "Première connexion"}
-                  </th>
-                  <th className="px-3 py-3">{en ? "Action" : "Action"}</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filtered.map((user) => (
-                  <tr
-                    key={user.id}
-                    className={
-                      dark
-                        ? "border-t border-[#3d4946]"
-                        : "border-t border-[#edf1ef]"
-                    }
-                  >
-                    <td className="px-3 py-3 font-medium">{user.name}</td>
-                    <td className="px-3 py-3">{user.username}</td>
-                    <td className="px-3 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {user.roles.map((role) => (
-                          <span
-                            key={role}
-                            className="rounded-md bg-[#2BA89B]/10 px-2 py-1 text-xs text-[#2BA89B]"
-                          >
-                            {roleLabels[role][language]}
-                          </span>
-                        ))}
-                      </div>
+                  {isAdmin && (
+                    <td className="p-3 font-mono">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draft.initials}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              initials: e.target.value.toUpperCase(),
+                            })
+                          }
+                          className="w-16 rounded border border-gray-300/60 bg-transparent px-2 py-1 text-xs"
+                        />
+                      ) : (
+                        u.initials
+                      )}
                     </td>
-                    <td className="px-3 py-3">
-                      <span className={user.active ? "text-emerald-600" : "text-red-500"}>
-                        {user.active
-                          ? en
-                            ? "Active"
-                            : "Actif"
-                          : en
-                            ? "Disabled"
-                            : "Désactivé"}
-                      </span>
+                  )}
+
+                  <td className="p-3">
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={draft.roleTitle}
+                        onChange={(e) =>
+                          setDraft({ ...draft, roleTitle: e.target.value })
+                        }
+                        className="w-44 rounded border border-gray-300/60 bg-transparent px-2 py-1 text-xs"
+                      />
+                    ) : (
+                      u.roleTitle
+                    )}
+                  </td>
+
+                  <td className="p-3">
+                    {isEditing ? (
+                      <input
+                        type="email"
+                        value={draft.email}
+                        onChange={(e) =>
+                          setDraft({ ...draft, email: e.target.value })
+                        }
+                        className="w-48 rounded border border-gray-300/60 bg-transparent px-2 py-1 text-xs"
+                      />
+                    ) : (
+                      u.email
+                    )}
+                  </td>
+
+                  {isAdmin && (
+                    <td className="p-3 font-mono">
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          value={draft.password}
+                          onChange={(e) =>
+                            setDraft({ ...draft, password: e.target.value })
+                          }
+                          className="w-28 rounded border border-gray-300/60 bg-transparent px-2 py-1 text-xs"
+                        />
+                      ) : (
+                        u.password
+                      )}
                     </td>
-                    <td className="px-3 py-3">
-                      {user.mustChangePassword
-                        ? en
-                          ? "Pending"
-                          : "En attente"
-                        : en
-                          ? "Completed"
-                          : "Terminé"}
+                  )}
+
+                  {isAdmin && (
+                    <td className="p-3">
+                      {isEditing ? (
+                        <select
+                          value={draft.status}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              status: e.target.value as MemberAvailabilityStatus,
+                            })
+                          }
+                          className="rounded border border-gray-300/60 bg-transparent px-2 py-1 text-xs"
+                        >
+                          <option value="Actif" className="text-black">
+                            Actif
+                          </option>
+                          <option value="Malade" className="text-black">
+                            Malade
+                          </option>
+                          <option value="Congé" className="text-black">
+                            Congé
+                          </option>
+                        </select>
+                      ) : (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium">
+                          {u.status}
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-3">
+                  )}
+
+                  {isAdmin && (
+                    <td className="p-3">
                       <button
                         type="button"
-                        onClick={() => void toggleActive(user)}
-                        className="rounded-lg border border-[#2BA89B] px-3 py-1.5 text-xs text-[#2BA89B]"
+                        onClick={() => toggleAccountActive(u.id)}
+                        className={`rounded border px-2 py-0.5 text-[11px] ${
+                          u.activeAccount
+                            ? "border-emerald-500/50 text-emerald-600"
+                            : "border-amber-500/50 text-amber-600"
+                        }`}
                       >
-                        {user.active
-                          ? en
-                            ? "Disable"
-                            : "Désactiver"
-                          : en
-                            ? "Activate"
-                            : "Activer"}
+                        {u.activeAccount ? "Activé" : "Désactivé"}
                       </button>
                     </td>
-                  </tr>
-                ))}
+                  )}
 
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className={`px-3 py-8 text-center ${muted}`}>
-                      {en ? "No users found." : "Aucun utilisateur trouvé."}
+                  {isAdmin && (
+                    <td className="p-3 text-right whitespace-nowrap space-x-1">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={saveEdit}
+                            className="inline-flex items-center rounded bg-[#1F6E5D] p-1 text-white"
+                          >
+                            <Check size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEdit}
+                            className="inline-flex items-center rounded border border-gray-300/60 p-1"
+                          >
+                            <X size={13} />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => startEdit(u)}
+                            className="inline-flex items-center rounded border border-gray-300/60 p-1 hover:bg-gray-500/10"
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteUser(u.id)}
+                            className="inline-flex items-center rounded border border-rose-500/40 p-1 text-rose-500 hover:bg-rose-500/10"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
                     </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

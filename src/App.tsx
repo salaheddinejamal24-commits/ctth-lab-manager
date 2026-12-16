@@ -10,10 +10,13 @@ import { LogOut, Moon, Sun, Globe, Bell, Check } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import Sidebar from "./components/Sidebar";
 import ModulePlaceholder from "./components/ModulePlaceholder";
+import SamplePaillasseView from "./components/SamplePaillasseView";
 import Methods from "./pages/Methods";
-import Reception from "./pages/Reception";
+import Reception, { type NewSamplePayload } from "./pages/Reception";
 import Tests, { type TechnicianProfile } from "./pages/Tests";
+import Users from "./pages/Users";
 import type {
+  DemandType,
   Language,
   LabMethod,
   LabNotification,
@@ -21,6 +24,7 @@ import type {
   LabSampleTest,
   LabTestPartResult,
   NavPageKey,
+  SampleCategory,
   SampleStatus,
   SampleTestStatus,
   SampleType,
@@ -104,6 +108,7 @@ export default function App() {
   const [language, setLanguage] = useState<Language>("fr");
   const [dark, setDark] = useState<boolean>(false);
   const [activePage, setActivePage] = useState<NavPageKey>("reception");
+  const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
 
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string>("");
@@ -179,28 +184,40 @@ export default function App() {
       .select("*")
       .order("created_at", { ascending: false });
 
-    setSamples(
-      ((sampleRows ?? []) as SampleRow[]).map((s) => ({
-        id: s.id,
-        referenceCode: s.reference_code,
-        limsCode: s.lims_code,
-        clientName: s.client_name,
-        designation: s.designation,
-        client: s.client_name,
-        description: s.designation,
-        sampleType: s.sample_type as SampleType,
-        matrix: s.matrix,
-        requestCategory: s.request_category,
-        status: s.status as SampleStatus,
-        receivedAt: s.received_at,
-        receivedBy: s.received_by,
-        dueAt: s.due_at,
-        completedAt: s.completed_at,
-        observations: s.observations,
-        cancelledReason: s.cancelled_reason,
-        cancelledAt: s.cancelled_at,
-      }))
-    );
+    setSamples((prevSamples) => {
+      const prevById = new Map(prevSamples.map((item) => [item.id, item]));
+      return ((sampleRows ?? []) as SampleRow[]).map((s) => {
+        const existing = prevById.get(s.id);
+        return {
+          id: s.id,
+          referenceCode: s.reference_code,
+          limsCode: s.lims_code,
+          clientName: s.client_name,
+          designation: s.designation,
+          client: s.client_name,
+          description: s.designation,
+          sampleType: s.sample_type as SampleType,
+          category: existing?.category,
+          demandType: existing?.demandType,
+          turnaround: existing?.turnaround ?? "2 jours ouvrés",
+          requestedEssays: existing?.requestedEssays,
+          customGeneralEssays: existing?.customGeneralEssays,
+          entities: existing?.entities,
+          parts: existing?.parts,
+          essayAssignments: existing?.essayAssignments,
+          matrix: s.matrix,
+          requestCategory: s.request_category,
+          status: s.status as SampleStatus,
+          receivedAt: s.received_at,
+          receivedBy: s.received_by,
+          dueAt: s.due_at,
+          completedAt: s.completed_at,
+          observations: s.observations,
+          cancelledReason: s.cancelled_reason,
+          cancelledAt: s.cancelled_at,
+        };
+      });
+    });
 
     const { data: testRows } = await supabase
       .from("sample_tests")
@@ -282,10 +299,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (sessionUserId) {
-      loadLabData(sessionUserId);
-    }
+    if (!sessionUserId) return;
+    let active = true;
+
+    const run = async () => {
+      if (!active) return;
+      await loadLabData(sessionUserId);
+    };
+
+    void run();
+
+    return () => {
+      active = false;
+    };
   }, [sessionUserId, loadLabData]);
+
+  function handleSelectPage(page: NavPageKey) {
+    setActivePage(page);
+    if (page !== "reception") {
+      setSelectedSampleId(null);
+    }
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -329,17 +363,7 @@ export default function App() {
     await loadLabData(sessionUserId);
   }
 
-  async function handleCreateSample(payload: {
-    referenceCode: string;
-    clientName: string;
-    designation: string;
-    sampleType: SampleType;
-    matrix: string;
-    requestCategory: string;
-    dueAt: string | null;
-    observations: string | null;
-    selectedMethodIds: string[];
-  }) {
+  async function handleCreateSample(payload: NewSamplePayload) {
     if (!sessionUserId) return;
 
     const { data: insertedSample, error } = await supabase
@@ -393,6 +417,29 @@ export default function App() {
     });
 
     await loadLabData(sessionUserId);
+
+    setSamples((prev) =>
+      prev.map((item) =>
+        item.id === insertedSample.id
+          ? {
+              ...item,
+              category: payload.category as SampleCategory,
+              demandType: payload.requestCategory as DemandType,
+              turnaround: payload.turnaround,
+              requestedEssays: payload.selectedEssays,
+              customGeneralEssays: payload.customGeneralEssays,
+              entities: item.entities ?? [],
+              parts: item.parts ?? [],
+              essayAssignments:
+                item.essayAssignments ??
+                payload.selectedEssays.map((essayName) => ({
+                  essayName,
+                  groups: [],
+                })),
+            }
+          : item
+      )
+    );
   }
 
   async function handleChangeSampleStatus(sampleId: string, nextStatus: SampleStatus) {
@@ -523,6 +570,11 @@ export default function App() {
     [notifications]
   );
 
+  const selectedSample = useMemo(
+    () => samples.find((s) => s.id === selectedSampleId) ?? null,
+    [samples, selectedSampleId]
+  );
+
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#18201E] text-white">
@@ -596,7 +648,7 @@ export default function App() {
         language={language}
         dark={dark}
         activePage={activePage}
-        onSelectPage={setActivePage}
+        onSelectPage={handleSelectPage}
         unreadNotificationsCount={unreadCount}
         onOpenNotifications={() => setShowNotifDrawer((v) => !v)}
       />
@@ -722,14 +774,31 @@ export default function App() {
           )}
 
           {activePage === "reception" && (
-            <Reception
-              language={language}
-              dark={dark}
-              samples={samples}
-              methods={methods}
-              onCreateSample={handleCreateSample}
-              onChangeSampleStatus={handleChangeSampleStatus}
-            />
+            selectedSample ? (
+              <SamplePaillasseView
+                language={language}
+                dark={dark}
+                sample={selectedSample}
+                onBack={() => setSelectedSampleId(null)}
+                onUpdateSample={async (updatedSample) => {
+                  setSamples((prev) =>
+                    prev.map((item) =>
+                      item.id === updatedSample.id ? updatedSample : item
+                    )
+                  );
+                }}
+              />
+            ) : (
+              <Reception
+                language={language}
+                dark={dark}
+                samples={samples}
+                methods={methods}
+                onCreateSample={handleCreateSample}
+                onChangeSampleStatus={handleChangeSampleStatus}
+                onSelectSample={(id) => setSelectedSampleId(id)}
+              />
+            )
           )}
 
           {activePage === "tests" && (
@@ -755,6 +824,15 @@ export default function App() {
               methods={methods}
               onAddMethod={handleAddMethod}
               onToggleMethod={handleToggleMethod}
+            />
+          )}
+
+          {activePage === "users" && (
+            <Users
+              language={language}
+              dark={dark}
+              currentUserRoles={userRoles}
+              currentUserEmail={userEmail}
             />
           )}
 
@@ -818,8 +896,7 @@ export default function App() {
             activePage === "reports" ||
             activePage === "validation" ||
             activePage === "analytics" ||
-            activePage === "audit" ||
-            activePage === "users") && (
+            activePage === "audit") && (
             <ModulePlaceholder
               language={language}
               dark={dark}

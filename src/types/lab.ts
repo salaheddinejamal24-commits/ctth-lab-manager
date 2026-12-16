@@ -47,6 +47,144 @@ export type SampleType =
   | "Article habillement"
   | "Tissu";
 
+// Catégories issues de FL.52.FE (incluant Général pour saisie libre des essais)
+export type SampleCategory =
+  | "Article habillement"
+  | "Article chaussant"
+  | "Couche bébé"
+  | "Tissu - Tapis"
+  | "Détergent"
+  | "Cuir et similaire de cuir"
+  | "Jouet"
+  | "Céramique"
+  | "Eaux"
+  | "Général";
+
+export type DemandType = "Obligatoire" | "Volontaire" | "Interne";
+
+export type SampleTurnaround = "2 jours ouvrés";
+
+export const SAMPLE_CATEGORIES: SampleCategory[] = [
+  "Article habillement",
+  "Article chaussant",
+  "Couche bébé",
+  "Tissu - Tapis",
+  "Détergent",
+  "Cuir et similaire de cuir",
+  "Jouet",
+  "Céramique",
+  "Eaux",
+  "Général",
+];
+
+export const CATEGORY_ESSAYS: Record<SampleCategory, string[]> = {
+  "Article habillement": [
+    "Etiquetage",
+    "Composition fibreuse",
+    "pH",
+    "Colorants azoiques",
+    "Formaldéhyde",
+    "PCP",
+    "Métaux lourds",
+    "Phtalates",
+    "Colorants allérgènes",
+    "Alkylesphénoles",
+    "Libération du Nickel",
+    "Diméthylfumarate",
+    "Chrome VI",
+  ],
+  "Article chaussant": [
+    "Etiquetage",
+    "pH",
+    "Formaldéhyde",
+    "Colorants azoiques",
+    "PCP",
+    "Métaux lourds",
+    "Chrome VI",
+    "Libération du Nickel",
+    "Liaison tige-semelle",
+    "Diméthylfumarate",
+    "Fixation talon",
+  ],
+  "Couche bébé": [
+    "Etiquetage",
+    "Composition fibreuse",
+    "pH",
+    "Formaldéhyde",
+    "Colorants azoiques",
+    "PCP",
+    "Métaux lourds",
+    "Etain",
+    "Phtalates",
+    "Substances allergisantes",
+    "Composés organochlorés",
+    "Propriétés mécaniques",
+  ],
+  "Tissu - Tapis": [
+    "Etiquetage",
+    "Composition fibreuse",
+    "pH",
+    "Colorants azoiques",
+    "Formaldéhyde",
+    "PCP",
+    "Métaux lourds",
+    "Phtalates",
+    "Colorants allérgènes",
+    "Alkylesphénoles",
+    "Retardateurs de flamme",
+  ],
+  "Détergent": [
+    "Etiquetage",
+    "Surface anionique",
+    "Surface cationique",
+    "Surface non ionique",
+    "Agent surface amphotère",
+    "Allérgènes",
+    "Formaldéhyde",
+    "Matière insoluble",
+    "Dosage hypochlorite de sodium",
+    "Dosage acide acétique",
+  ],
+  "Cuir et similaire de cuir": [
+    "Etiquetage",
+    "Composition fibreuse",
+    "pH",
+    "Formaldéhyde",
+    "Colorants azoiques",
+    "PCP",
+    "Chrome VI",
+    "Libération du Nickel",
+  ],
+  "Jouet": [
+    "Etiquetage",
+    "Métaux lourds",
+    "Essais mécaniques et physiques",
+    "Inflammabilité",
+    "Essai électrique",
+  ],
+  "Céramique": [
+    "Emission de Cadmium",
+    "Emission de Plomb",
+  ],
+  "Eaux": [
+    "Température",
+    "pH de l'eau",
+    "Conductivité électrique",
+    "Matière en suspension MES",
+    "Demande chimique en oxygène DCO",
+    "Demande biochimique en oxygène DBOn",
+    "Turbidité",
+    "Dureté totale TH",
+    "Alcalinité",
+    "Azote Kjeldahl NTK",
+    "Phosphore totale PT",
+    "Chlorures",
+    "Métaux lourds",
+    "Chlore libre Cl2",
+  ],
+  "Général": [],
+};
+
 // Abréviations officielles des 11 essais de référence Labochimie
 export type MethodShortCode =
   | "pH"
@@ -73,10 +211,46 @@ export type LabMethod = {
   createdAt?: string;
 };
 
+// Entité / composant principal d'un échantillon (ex: Ensemble T-shirt, Bracelet)
+export type SampleEntity = {
+  id: string;
+  sampleId: string;
+  name: string;
+  createdAt?: string;
+};
+
+// Partie numérotée de façon séquentielle et fixe (ex: Tire 1, Tire 2...)
+export type SamplePart = {
+  id: string;
+  sampleId: string;
+  entityId: string;
+  tireIndex: number;           // 1, 2, 3... (ne repart jamais de zéro et ne change pas)
+  tireLabel: string;           // Ex: "Tire 1"
+  description: string;         // Description libre (ex: Bleu, Blanc, Rouge...)
+  note?: string | null;        // Observation optionnelle
+  sampleCount?: number | null; // Nombre d'échantillons reçus (optionnel)
+  unitMassG?: number | null;   // Masse d'une unité en grammes
+  totalMassG?: number | null;  // Masse totale (calculée ou saisie)
+  infiniteMass?: boolean;      // true si masse illimitée / non applicable (∞ / —)
+};
+
+// Groupe d'analyse pour un essai donné (ex: Analyse 1 = Tire 1 + Tire 2)
+export type EssayAnalysisGroup = {
+  id: string;
+  groupIndex: number; // 1, 2, 3...
+  partIds: string[];
+};
+
+// Affectation d'un essai aux parties et groupes d'analyse
+export type EssayPartAssignment = {
+  essayName: string;
+  groups: EssayAnalysisGroup[];
+};
+
 // Échantillon (table public.samples)
 export type LabSample = {
   id: string;
-  referenceCode: string; // Saisie manuelle (ex: RA-0001/26), unique
+  referenceCode: string; // Saisie libre (sans tiret obligatoire ni limite de 4 chiffres)
   limsCode: string;      // Généré automatiquement de façon continue (ex: 00001/26)
   clientName: string;
   designation: string;
@@ -84,8 +258,16 @@ export type LabSample = {
   client?: string;
   description?: string;
   sampleType: SampleType;
+  category?: SampleCategory;
+  demandType?: DemandType;
+  turnaround?: SampleTurnaround;
   matrix: string;
   requestCategory: string;
+  requestedEssays?: string[];
+  customGeneralEssays?: string[];
+  entities?: SampleEntity[];
+  parts?: SamplePart[];
+  essayAssignments?: EssayPartAssignment[];
   status: SampleStatus;
   receivedAt: string;
   receivedBy?: string | null;
